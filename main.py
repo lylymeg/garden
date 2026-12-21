@@ -1,0 +1,392 @@
+import pygame
+import random
+import math
+import sys
+
+pygame.init()
+
+WIDTH, HEIGHT = 950, 650
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("Voxel Zen Garden Nocturne")
+clock = pygame.time.Clock()
+
+# Palette Voxel Jardin Zen Nocturne
+NIGHT_SKY = (14, 18, 38)
+DAWN_SKY = (68, 62, 104)
+MOON_CREAM = (252, 244, 212)
+MOUNTAIN_FAR = (28, 36, 62)
+MOUNTAIN_NEAR = (38, 48, 74)
+MOSS_DARK = (34, 62, 54)
+MOSS_LIGHT = (56, 96, 76)
+WATER_DEEP = (20, 48, 76)
+WATER_SHALLOW = (34, 78, 108)
+BRIDGE_RED = (186, 64, 62)
+BRIDGE_DARK = (126, 38, 42)
+STONE_GRAY = (128, 134, 148)
+STONE_DARK = (86, 92, 106)
+LANTERN_GLOW = (255, 206, 106)
+SAKURA_PINK = (248, 174, 204)
+SAKURA_LIGHT = (255, 214, 230)
+TRUNK_BROWN = (78, 52, 46)
+BAMBOO_GREEN = (118, 168, 92)
+OUTLINE = (16, 16, 26)
+TEXT_COLOR = (246, 246, 255)
+GOLD = (255, 216, 118)
+GRAY = (154, 162, 192)
+
+KOI_PALETTES = [
+    {"body": (255, 116, 76), "spot": (252, 246, 238)},
+    {"body": (252, 246, 238), "spot": (232, 74, 72)},
+    {"body": (255, 204, 92), "spot": (255, 132, 74)},
+]
+
+font_title = pygame.font.SysFont("Arial", 20, bold=True)
+font_small = pygame.font.SysFont("Arial", 14)
+
+
+class Ripple:
+    def __init__(self, x, y, max_r=42):
+        self.x = float(x)
+        self.y = float(y)
+        self.radius = 4.0
+        self.max_r = float(max_r)
+        self.alpha = 180
+
+    def update(self):
+        self.radius += 0.65
+        self.alpha = max(0, int(180 * (1.0 - self.radius / self.max_r)))
+
+    def draw(self, surface):
+        if self.alpha <= 0:
+            return
+        size = int(self.radius * 2) + 6
+        s = pygame.Surface((size, size), pygame.SRCALPHA)
+        pygame.draw.rect(s, (190, 232, 255, self.alpha), (3, 3, size - 6, size - 6), 2)
+        surface.blit(s, (int(self.x - size // 2), int(self.y - size // 2)))
+
+
+class SakuraPetal:
+    def __init__(self, x=None, y=None):
+        self.x = float(x if x is not None else random.randint(40, WIDTH - 40))
+        self.y = float(y if y is not None else random.randint(-40, 260))
+        self.vx = random.uniform(-0.85, -0.25)
+        self.vy = random.uniform(0.55, 1.15)
+        self.phase = random.uniform(0, math.pi * 2)
+        self.color = random.choice([SAKURA_PINK, SAKURA_LIGHT])
+
+    def update(self):
+        self.phase += 0.07
+        self.x += self.vx + math.sin(self.phase) * 0.35
+        self.y += self.vy
+        if self.y > HEIGHT - 20 or self.x < -20:
+            self.x = float(random.randint(WIDTH // 2, WIDTH + 60))
+            self.y = float(random.randint(-30, 80))
+
+    def draw(self, surface):
+        ix, iy = int(self.x), int(self.y)
+        pygame.draw.rect(surface, OUTLINE, (ix - 1, iy - 1, 7, 5))
+        pygame.draw.rect(surface, self.color, (ix, iy, 5, 3))
+
+
+class KoiFish:
+    def __init__(self, center_x, center_y, rx, ry, speed, palette):
+        self.cx = float(center_x)
+        self.cy = float(center_y)
+        self.rx = float(rx)
+        self.ry = float(ry)
+        self.angle = random.uniform(0, math.pi * 2)
+        self.speed = speed
+        self.palette = palette
+        self.tail_phase = random.uniform(0, math.pi * 2)
+
+    def update(self):
+        self.angle = (self.angle + self.speed) % (math.pi * 2)
+        self.tail_phase += 0.25
+
+    def draw(self, surface):
+        x = self.cx + math.cos(self.angle) * self.rx
+        y = self.cy + math.sin(self.angle) * self.ry
+        dx = -math.sin(self.angle) * self.rx
+        dy = math.cos(self.angle) * self.ry
+        heading = math.atan2(dy, dx)
+
+        ix, iy = int(x), int(y)
+        wag = math.sin(self.tail_phase) * 4.5
+        tx = int(ix - math.cos(heading) * 14 + math.cos(heading + math.pi / 2) * wag)
+        ty = int(iy - math.sin(heading) * 14 + math.sin(heading + math.pi / 2) * wag)
+
+        pygame.draw.line(surface, OUTLINE, (ix, iy), (tx, ty), 6)
+        pygame.draw.line(surface, self.palette["body"], (ix, iy), (tx, ty), 4)
+        pygame.draw.rect(surface, OUTLINE, (ix - 6, iy - 5, 12, 10))
+        pygame.draw.rect(surface, self.palette["body"], (ix - 5, iy - 4, 10, 8))
+        pygame.draw.rect(surface, self.palette["spot"], (ix - 2, iy - 3, 5, 5))
+
+
+class StoneLantern:
+    def __init__(self, x, base_y, scale=1.0):
+        self.x = int(x)
+        self.base_y = int(base_y)
+        self.scale = scale
+        self.boost = 0
+        self.phase = random.uniform(0, math.pi * 2)
+
+    def get_rect(self):
+        w = int(38 * self.scale)
+        h = int(74 * self.scale)
+        return pygame.Rect(self.x - w // 2, self.base_y - h, w, h)
+
+    def flare(self):
+        self.boost = 45
+
+    def update(self):
+        self.phase += 0.08
+        if self.boost > 0:
+            self.boost -= 1
+
+    def draw(self, surface):
+        s = self.scale
+        flicker = 0.85 + 0.15 * math.sin(self.phase)
+        glow_r = int((46 if self.boost > 0 else 30) * s * flicker)
+        glow = pygame.Surface((glow_r * 2, glow_r * 2), pygame.SRCALPHA)
+        pygame.draw.circle(glow, (*LANTERN_GLOW, 68 if self.boost > 0 else 38), (glow_r, glow_r), glow_r)
+        surface.blit(glow, (self.x - glow_r, self.base_y - int(48 * s) - glow_r))
+
+        # Socle, fût, chambre lumineuse, toit
+        pygame.draw.rect(surface, OUTLINE, (self.x - int(14 * s), self.base_y - int(12 * s), int(28 * s), int(12 * s)))
+        pygame.draw.rect(surface, STONE_DARK, (self.x - int(12 * s), self.base_y - int(10 * s), int(24 * s), int(8 * s)))
+
+        pygame.draw.rect(surface, OUTLINE, (self.x - int(7 * s), self.base_y - int(38 * s), int(14 * s), int(27 * s)))
+        pygame.draw.rect(surface, STONE_GRAY, (self.x - int(5 * s), self.base_y - int(36 * s), int(10 * s), int(23 * s)))
+
+        pygame.draw.rect(surface, OUTLINE, (self.x - int(13 * s), self.base_y - int(54 * s), int(26 * s), int(17 * s)))
+        pygame.draw.rect(surface, LANTERN_GLOW, (self.x - int(10 * s), self.base_y - int(51 * s), int(20 * s), int(11 * s)))
+
+        roof_w = int(38 * s)
+        pygame.draw.polygon(
+            surface,
+            STONE_GRAY,
+            [
+                (self.x - roof_w // 2, self.base_y - int(54 * s)),
+                (self.x, self.base_y - int(70 * s)),
+                (self.x + roof_w // 2, self.base_y - int(54 * s)),
+            ],
+        )
+        pygame.draw.polygon(
+            surface,
+            OUTLINE,
+            [
+                (self.x - roof_w // 2, self.base_y - int(54 * s)),
+                (self.x, self.base_y - int(70 * s)),
+                (self.x + roof_w // 2, self.base_y - int(54 * s)),
+            ],
+            2,
+        )
+
+
+def draw_sakura_tree(surface, x, base_y):
+    pygame.draw.rect(surface, OUTLINE, (x - 18, base_y - 170, 36, 170))
+    pygame.draw.rect(surface, TRUNK_BROWN, (x - 14, base_y - 166, 28, 164))
+    pygame.draw.rect(surface, OUTLINE, (x - 68, base_y - 135, 58, 18))
+    pygame.draw.rect(surface, TRUNK_BROWN, (x - 64, base_y - 132, 52, 12))
+
+    clusters = [
+        (-86, -168, 56, 38, SAKURA_PINK),
+        (-36, -206, 72, 46, SAKURA_LIGHT),
+        (28, -196, 68, 44, SAKURA_PINK),
+        (68, -158, 52, 36, SAKURA_LIGHT),
+        (-16, -236, 64, 38, SAKURA_LIGHT),
+    ]
+    for ox, oy, w, h, col in clusters:
+        rx, ry = x + ox, base_y + oy
+        pygame.draw.rect(surface, OUTLINE, (rx - 2, ry - 2, w + 4, h + 4))
+        pygame.draw.rect(surface, col, (rx, ry, w, h))
+
+
+def draw_bridge(surface, pond_rect):
+    bx = pond_rect.centerx - 92
+    by = pond_rect.top - 12
+    for i in range(12):
+        t = i / 11.0
+        arch = int(math.sin(t * math.pi) * 26)
+        px = bx + i * 16
+        py = by - arch
+        pygame.draw.rect(surface, OUTLINE, (px, py, 18, 16))
+        pygame.draw.rect(surface, BRIDGE_RED, (px + 2, py + 2, 14, 10))
+        pygame.draw.rect(surface, BRIDGE_DARK, (px + 2, py + 12, 14, 3))
+
+    for px in (bx + 4, bx + 92, bx + 174):
+        arch = int(math.sin(((px - bx) / 184.0) * math.pi) * 26)
+        py = by - arch - 24
+        pygame.draw.rect(surface, OUTLINE, (px, py, 8, 26))
+        pygame.draw.rect(surface, BRIDGE_RED, (px + 2, py + 2, 4, 22))
+        pygame.draw.rect(surface, GOLD, (px + 1, py - 3, 6, 5))
+
+
+def draw_scene(surface, lanterns, koi_list, ripples, petals, dawn_mode, ticks):
+    sky_col = DAWN_SKY if dawn_mode else NIGHT_SKY
+    surface.fill(sky_col)
+
+    # Étoiles et lune
+    if not dawn_mode:
+        for i in range(28):
+            sx = (i * 113 + 47) % (WIDTH - 60) + 30
+            sy = (i * 53 + 29) % 185 + 20
+            if math.sin(ticks * 0.003 + i) > -0.35:
+                pygame.draw.rect(surface, (238, 244, 255), (sx, sy, 3, 3))
+
+    pygame.draw.rect(surface, OUTLINE, (740, 56, 68, 68))
+    pygame.draw.rect(surface, MOON_CREAM, (744, 60, 60, 60))
+
+    # Montagnes voxel
+    for i in range(14):
+        mx = i * 74
+        mh = 95 + int(math.sin(i * 1.1) * 28)
+        pygame.draw.rect(surface, MOUNTAIN_FAR, (mx, 290 - mh, 78, mh + 30))
+    for i in range(16):
+        mx = i * 64
+        mh = 58 + int(math.cos(i * 0.9) * 18)
+        pygame.draw.rect(surface, MOUNTAIN_NEAR, (mx, 325 - mh, 68, mh + 30))
+
+    # Rive de mousse
+    pygame.draw.rect(surface, MOSS_DARK, (0, 315, WIDTH, HEIGHT - 315))
+    for gx in range(0, WIDTH, 48):
+        pygame.draw.rect(surface, MOSS_LIGHT, (gx, 325 + (gx % 3) * 8, 36, 12))
+
+    # Bassin à carpes koï
+    pond_rect = pygame.Rect(185, 365, 580, 225)
+    pygame.draw.rect(surface, OUTLINE, pond_rect.inflate(10, 10))
+    pygame.draw.rect(surface, STONE_GRAY, pond_rect.inflate(6, 6))
+    pygame.draw.rect(surface, WATER_DEEP, pond_rect)
+    pygame.draw.rect(surface, WATER_SHALLOW, pond_rect.inflate(-36, -36))
+
+    # Reflets lunaires sur l'eau
+    for ry in range(pond_rect.top + 35, pond_rect.bottom - 20, 26):
+        offset = int(math.sin(ticks * 0.004 + ry) * 10)
+        pygame.draw.rect(surface, (186, 214, 244), (pond_rect.centerx - 24 + offset, ry, 48, 4))
+
+    for rp in ripples:
+        rp.draw(surface)
+
+    # Nénuphars
+    for lx, ly in [(255, 425), (675, 445), (315, 540), (630, 525)]:
+        pygame.draw.rect(surface, OUTLINE, (lx - 12, ly - 8, 24, 16))
+        pygame.draw.rect(surface, BAMBOO_GREEN, (lx - 10, ly - 6, 20, 12))
+        pygame.draw.rect(surface, SAKURA_LIGHT, (lx - 3, ly - 3, 6, 6))
+
+    for koi in koi_list:
+        koi.draw(surface)
+
+    draw_bridge(surface, pond_rect)
+
+    # Shishi-odoshi (bambou basculant) sur la gauche
+    tilt = math.sin(ticks * 0.0025) * 0.35
+    bx, by = 148, 470
+    end_x = int(bx + math.cos(tilt) * 58)
+    end_y = int(by + math.sin(tilt) * 58)
+    pygame.draw.line(surface, OUTLINE, (bx, by), (end_x, end_y), 10)
+    pygame.draw.line(surface, BAMBOO_GREEN, (bx, by), (end_x, end_y), 6)
+
+    draw_sakura_tree(surface, 108, 345)
+
+    for lt in lanterns:
+        lt.draw(surface)
+
+    for pt in petals:
+        pt.draw(surface)
+
+
+pond_rect = pygame.Rect(185, 365, 580, 225)
+lanterns = [
+    StoneLantern(215, 355, scale=0.95),
+    StoneLantern(735, 355, scale=0.95),
+    StoneLantern(520, 628, scale=1.05),
+]
+koi_list = [
+    KoiFish(475, 485, 165, 52, 0.007, KOI_PALETTES[0]),
+    KoiFish(475, 485, 115, 36, -0.009, KOI_PALETTES[1]),
+    KoiFish(475, 485, 195, 62, 0.005, KOI_PALETTES[2]),
+]
+ripples = []
+petals = [SakuraPetal() for _ in range(36)]
+dawn_mode = False
+ripple_timer = 0
+
+running = True
+while running:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            mx, my = event.pos
+            clicked_lantern = next((lt for lt in lanterns if lt.get_rect().collidepoint(mx, my)), None)
+            if clicked_lantern:
+                clicked_lantern.flare()
+            elif pond_rect.collidepoint(mx, my):
+                ripples.append(Ripple(mx, my, max_r=56))
+            else:
+                for _ in range(8):
+                    petals.append(SakuraPetal(mx + random.randint(-24, 24), my + random.randint(-24, 24)))
+        elif event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_l:
+                for lt in lanterns:
+                    lt.flare()
+            elif event.key == pygame.K_k and len(koi_list) < 8:
+                koi_list.append(
+                    KoiFish(
+                        pond_rect.centerx,
+                        pond_rect.centery + 10,
+                        random.uniform(95, 205),
+                        random.uniform(32, 66),
+                        random.choice([-0.008, 0.006, 0.009]),
+                        random.choice(KOI_PALETTES),
+                    )
+                )
+            elif event.key == pygame.K_p:
+                for _ in range(24):
+                    petals.append(SakuraPetal(random.randint(80, WIDTH - 40), random.randint(-50, 120)))
+            elif event.key == pygame.K_n:
+                dawn_mode = not dawn_mode
+            elif event.key == pygame.K_r:
+                lanterns = [
+                    StoneLantern(215, 355, scale=0.95),
+                    StoneLantern(735, 355, scale=0.95),
+                    StoneLantern(520, 628, scale=1.05),
+                ]
+                koi_list = koi_list[:3]
+                ripples.clear()
+                dawn_mode = False
+
+    ripple_timer += 1
+    if ripple_timer >= 95:
+        ripple_timer = 0
+        ripples.append(Ripple(random.randint(pond_rect.left + 60, pond_rect.right - 60), random.randint(pond_rect.top + 45, pond_rect.bottom - 35)))
+
+    for lt in lanterns:
+        lt.update()
+    for koi in koi_list:
+        koi.update()
+    for rp in ripples[:]:
+        rp.update()
+        if rp.alpha <= 0:
+            ripples.remove(rp)
+    for pt in petals:
+        pt.update()
+
+    ticks = pygame.time.get_ticks()
+    draw_scene(screen, lanterns, koi_list, ripples, petals, dawn_mode, ticks)
+
+    mode_str = "Aube brumeuse" if dawn_mode else "Nuit étoilée"
+    title = font_title.render("VOXEL ZEN GARDEN NOCTURNE", True, TEXT_COLOR)
+    screen.blit(title, (WIDTH // 2 - title.get_width() // 2, 14))
+
+    stats = font_small.render(f"Ambiance : {mode_str} | Koï : {len(koi_list)} | Pétales : {len(petals)}", True, GOLD)
+    screen.blit(stats, (40, 44))
+
+    inst = font_small.render("CLIC : Ondulation / Lanterne | L : Flamme | K : Koï | P : Pétales | N : Aube/Nuit | R : Reset", True, GRAY)
+    screen.blit(inst, (WIDTH - inst.get_width() - 40, 44))
+
+    pygame.display.flip()
+    clock.tick(60)
+
+pygame.quit()
+sys.exit()
