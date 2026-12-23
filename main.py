@@ -7,7 +7,7 @@ pygame.init()
 
 WIDTH, HEIGHT = 950, 650
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Voxel Zen Garden Nocturne")
+pygame.display.set_caption("Voxel Zen Garden Nocturne — Golden Fireflies")
 clock = pygame.time.Clock()
 
 # Palette Voxel Jardin Zen Nocturne
@@ -25,6 +25,8 @@ BRIDGE_DARK = (126, 38, 42)
 STONE_GRAY = (128, 134, 148)
 STONE_DARK = (86, 92, 106)
 LANTERN_GLOW = (255, 206, 106)
+FIREFLY_CORE = (255, 246, 168)
+FIREFLY_GLOW = (255, 214, 92)
 SAKURA_PINK = (248, 174, 204)
 SAKURA_LIGHT = (255, 214, 230)
 TRUNK_BROWN = (78, 52, 46)
@@ -42,6 +44,49 @@ KOI_PALETTES = [
 
 font_title = pygame.font.SysFont("Arial", 20, bold=True)
 font_small = pygame.font.SysFont("Arial", 14)
+
+
+class GoldenFirefly:
+    def __init__(self, anchor_x, anchor_y, radius_x=78, radius_y=44, excited=0):
+        self.anchor_x = float(anchor_x)
+        self.anchor_y = float(anchor_y)
+        self.radius_x = float(radius_x)
+        self.radius_y = float(radius_y)
+        self.phase_x = random.uniform(0, math.pi * 2)
+        self.phase_y = random.uniform(0, math.pi * 2)
+        self.blink_phase = random.uniform(0, math.pi * 2)
+        self.speed_x = random.uniform(0.011, 0.022)
+        self.speed_y = random.uniform(0.015, 0.028)
+        self.excited = excited
+        self.x = self.anchor_x
+        self.y = self.anchor_y
+
+    def excite(self, frames=90):
+        self.excited = max(self.excited, frames)
+
+    def update(self):
+        boost = 1.8 if self.excited > 0 else 1.0
+        if self.excited > 0:
+            self.excited -= 1
+        self.phase_x = (self.phase_x + self.speed_x * boost) % (math.pi * 2)
+        self.phase_y = (self.phase_y + self.speed_y * boost) % (math.pi * 2)
+        self.blink_phase = (self.blink_phase + 0.065 * boost) % (math.pi * 2)
+        self.x = self.anchor_x + math.cos(self.phase_x) * self.radius_x
+        self.y = self.anchor_y + math.sin(self.phase_y) * self.radius_y
+
+    def draw(self, surface, dawn_mode):
+        pulse = 0.5 + 0.5 * math.sin(self.blink_phase)
+        visibility = 0.45 if dawn_mode else 1.0
+        alpha = int((35 + (145 if self.excited > 0 else 95) * pulse) * visibility)
+        radius = 18 if self.excited > 0 else 13
+
+        halo = pygame.Surface((radius * 2, radius * 2), pygame.SRCALPHA)
+        pygame.draw.circle(halo, (*FIREFLY_GLOW, alpha), (radius, radius), radius)
+        surface.blit(halo, (int(self.x) - radius, int(self.y) - radius))
+
+        ix, iy = int(self.x), int(self.y)
+        pygame.draw.rect(surface, OUTLINE, (ix - 3, iy - 3, 6, 6))
+        pygame.draw.rect(surface, FIREFLY_CORE if pulse > 0.35 else FIREFLY_GLOW, (ix - 2, iy - 2, 4, 4))
 
 
 class Ripple:
@@ -151,7 +196,6 @@ class StoneLantern:
         pygame.draw.circle(glow, (*LANTERN_GLOW, 68 if self.boost > 0 else 38), (glow_r, glow_r), glow_r)
         surface.blit(glow, (self.x - glow_r, self.base_y - int(48 * s) - glow_r))
 
-        # Socle, fût, chambre lumineuse, toit
         pygame.draw.rect(surface, OUTLINE, (self.x - int(14 * s), self.base_y - int(12 * s), int(28 * s), int(12 * s)))
         pygame.draw.rect(surface, STONE_DARK, (self.x - int(12 * s), self.base_y - int(10 * s), int(24 * s), int(8 * s)))
 
@@ -222,11 +266,10 @@ def draw_bridge(surface, pond_rect):
         pygame.draw.rect(surface, GOLD, (px + 1, py - 3, 6, 5))
 
 
-def draw_scene(surface, lanterns, koi_list, ripples, petals, dawn_mode, ticks):
+def draw_scene(surface, lanterns, koi_list, ripples, petals, fireflies, fireflies_on, dawn_mode, ticks):
     sky_col = DAWN_SKY if dawn_mode else NIGHT_SKY
     surface.fill(sky_col)
 
-    # Étoiles et lune
     if not dawn_mode:
         for i in range(28):
             sx = (i * 113 + 47) % (WIDTH - 60) + 30
@@ -237,7 +280,6 @@ def draw_scene(surface, lanterns, koi_list, ripples, petals, dawn_mode, ticks):
     pygame.draw.rect(surface, OUTLINE, (740, 56, 68, 68))
     pygame.draw.rect(surface, MOON_CREAM, (744, 60, 60, 60))
 
-    # Montagnes voxel
     for i in range(14):
         mx = i * 74
         mh = 95 + int(math.sin(i * 1.1) * 28)
@@ -247,19 +289,16 @@ def draw_scene(surface, lanterns, koi_list, ripples, petals, dawn_mode, ticks):
         mh = 58 + int(math.cos(i * 0.9) * 18)
         pygame.draw.rect(surface, MOUNTAIN_NEAR, (mx, 325 - mh, 68, mh + 30))
 
-    # Rive de mousse
     pygame.draw.rect(surface, MOSS_DARK, (0, 315, WIDTH, HEIGHT - 315))
     for gx in range(0, WIDTH, 48):
         pygame.draw.rect(surface, MOSS_LIGHT, (gx, 325 + (gx % 3) * 8, 36, 12))
 
-    # Bassin à carpes koï
     pond_rect = pygame.Rect(185, 365, 580, 225)
     pygame.draw.rect(surface, OUTLINE, pond_rect.inflate(10, 10))
     pygame.draw.rect(surface, STONE_GRAY, pond_rect.inflate(6, 6))
     pygame.draw.rect(surface, WATER_DEEP, pond_rect)
     pygame.draw.rect(surface, WATER_SHALLOW, pond_rect.inflate(-36, -36))
 
-    # Reflets lunaires sur l'eau
     for ry in range(pond_rect.top + 35, pond_rect.bottom - 20, 26):
         offset = int(math.sin(ticks * 0.004 + ry) * 10)
         pygame.draw.rect(surface, (186, 214, 244), (pond_rect.centerx - 24 + offset, ry, 48, 4))
@@ -267,7 +306,6 @@ def draw_scene(surface, lanterns, koi_list, ripples, petals, dawn_mode, ticks):
     for rp in ripples:
         rp.draw(surface)
 
-    # Nénuphars
     for lx, ly in [(255, 425), (675, 445), (315, 540), (630, 525)]:
         pygame.draw.rect(surface, OUTLINE, (lx - 12, ly - 8, 24, 16))
         pygame.draw.rect(surface, BAMBOO_GREEN, (lx - 10, ly - 6, 20, 12))
@@ -278,7 +316,6 @@ def draw_scene(surface, lanterns, koi_list, ripples, petals, dawn_mode, ticks):
 
     draw_bridge(surface, pond_rect)
 
-    # Shishi-odoshi (bambou basculant) sur la gauche
     tilt = math.sin(ticks * 0.0025) * 0.35
     bx, by = 148, 470
     end_x = int(bx + math.cos(tilt) * 58)
@@ -294,6 +331,21 @@ def draw_scene(surface, lanterns, koi_list, ripples, petals, dawn_mode, ticks):
     for pt in petals:
         pt.draw(surface)
 
+    if fireflies_on:
+        for ff in fireflies:
+            ff.draw(surface, dawn_mode)
+
+
+def create_initial_fireflies(pond_rect):
+    fireflies = []
+    # Autour du cerisier sakura
+    for _ in range(9):
+        fireflies.append(GoldenFirefly(122, 235, radius_x=88, radius_y=64))
+    # Autour du pont rouge en arc
+    for _ in range(11):
+        fireflies.append(GoldenFirefly(pond_rect.centerx, pond_rect.top - 18, radius_x=118, radius_y=36))
+    return fireflies
+
 
 pond_rect = pygame.Rect(185, 365, 580, 225)
 lanterns = [
@@ -308,6 +360,8 @@ koi_list = [
 ]
 ripples = []
 petals = [SakuraPetal() for _ in range(36)]
+fireflies = create_initial_fireflies(pond_rect)
+fireflies_on = True
 dawn_mode = False
 ripple_timer = 0
 
@@ -321,15 +375,31 @@ while running:
             clicked_lantern = next((lt for lt in lanterns if lt.get_rect().collidepoint(mx, my)), None)
             if clicked_lantern:
                 clicked_lantern.flare()
+                for ff in fireflies:
+                    if math.hypot(ff.x - mx, ff.y - my) < 160:
+                        ff.excite(110)
             elif pond_rect.collidepoint(mx, my):
                 ripples.append(Ripple(mx, my, max_r=56))
             else:
                 for _ in range(8):
                     petals.append(SakuraPetal(mx + random.randint(-24, 24), my + random.randint(-24, 24)))
+                for ff in fireflies:
+                    if math.hypot(ff.x - mx, ff.y - my) < 120:
+                        ff.excite(90)
         elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_l:
+            if event.key == pygame.K_f:
+                for _ in range(6):
+                    ax, ay = random.choice([(122, 235), (pond_rect.centerx, pond_rect.top - 18)])
+                    fireflies.append(GoldenFirefly(ax, ay, radius_x=random.uniform(55, 115), radius_y=random.uniform(28, 62), excited=120))
+                if len(fireflies) > 48:
+                    fireflies = fireflies[-48:]
+            elif event.key == pygame.K_b:
+                fireflies_on = not fireflies_on
+            elif event.key == pygame.K_l:
                 for lt in lanterns:
                     lt.flare()
+                for ff in fireflies:
+                    ff.excite(80)
             elif event.key == pygame.K_k and len(koi_list) < 8:
                 koi_list.append(
                     KoiFish(
@@ -353,6 +423,8 @@ while running:
                     StoneLantern(520, 628, scale=1.05),
                 ]
                 koi_list = koi_list[:3]
+                fireflies = create_initial_fireflies(pond_rect)
+                fireflies_on = True
                 ripples.clear()
                 dawn_mode = False
 
@@ -365,6 +437,8 @@ while running:
         lt.update()
     for koi in koi_list:
         koi.update()
+    for ff in fireflies:
+        ff.update()
     for rp in ripples[:]:
         rp.update()
         if rp.alpha <= 0:
@@ -373,16 +447,17 @@ while running:
         pt.update()
 
     ticks = pygame.time.get_ticks()
-    draw_scene(screen, lanterns, koi_list, ripples, petals, dawn_mode, ticks)
+    draw_scene(screen, lanterns, koi_list, ripples, petals, fireflies, fireflies_on, dawn_mode, ticks)
 
     mode_str = "Aube brumeuse" if dawn_mode else "Nuit étoilée"
-    title = font_title.render("VOXEL ZEN GARDEN NOCTURNE", True, TEXT_COLOR)
+    ff_str = f"{len(fireflies)}" if fireflies_on else "OFF"
+    title = font_title.render("VOXEL ZEN GARDEN NOCTURNE — LUCIOLES DORÉES", True, TEXT_COLOR)
     screen.blit(title, (WIDTH // 2 - title.get_width() // 2, 14))
 
-    stats = font_small.render(f"Ambiance : {mode_str} | Koï : {len(koi_list)} | Pétales : {len(petals)}", True, GOLD)
+    stats = font_small.render(f"Ambiance : {mode_str} | Lucioles : {ff_str} | Koï : {len(koi_list)}", True, GOLD)
     screen.blit(stats, (40, 44))
 
-    inst = font_small.render("CLIC : Ondulation / Lanterne | L : Flamme | K : Koï | P : Pétales | N : Aube/Nuit | R : Reset", True, GRAY)
+    inst = font_small.render("F : +Lucioles | B : Essaim | L : Flamme | K : Koï | P : Pétales | N : Aube/Nuit | R : Reset", True, GRAY)
     screen.blit(inst, (WIDTH - inst.get_width() - 40, 44))
 
     pygame.display.flip()
