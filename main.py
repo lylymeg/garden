@@ -7,7 +7,7 @@ pygame.init()
 
 WIDTH, HEIGHT = 950, 650
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Voxel Zen Garden Nocturne — Tea Pavilion")
+pygame.display.set_caption("Voxel Zen Garden Nocturne — Stepping Stones & Mist")
 clock = pygame.time.Clock()
 
 # Palette Voxel Jardin Zen Nocturne
@@ -24,6 +24,9 @@ BRIDGE_RED = (186, 64, 62)
 BRIDGE_DARK = (126, 38, 42)
 STONE_GRAY = (128, 134, 148)
 STONE_DARK = (86, 92, 106)
+STONE_LIGHT = (162, 168, 182)
+MIST_NIGHT = (206, 224, 248)
+MIST_DAWN = (242, 222, 232)
 LANTERN_GLOW = (255, 206, 106)
 PAVILION_ROOF = (44, 48, 68)
 PAVILION_WOOD = (92, 58, 48)
@@ -49,6 +52,36 @@ KOI_PALETTES = [
 
 font_title = pygame.font.SysFont("Arial", 20, bold=True)
 font_small = pygame.font.SysFont("Arial", 14)
+
+
+class LowMist:
+    def __init__(self, x, y, width, height, speed, alpha):
+        self.x = float(x)
+        self.y = float(y)
+        self.width = int(width)
+        self.height = int(height)
+        self.speed = speed
+        self.base_alpha = alpha
+        self.phase = random.uniform(0, math.pi * 2)
+
+    def update(self):
+        self.x += self.speed
+        self.phase += 0.015
+        if self.x > WIDTH + 40:
+            self.x = -float(self.width + 40)
+        elif self.x < -self.width - 40:
+            self.x = float(WIDTH + 40)
+
+    def draw(self, surface, dawn_mode):
+        col = MIST_DAWN if dawn_mode else MIST_NIGHT
+        pulse = 0.78 + 0.22 * math.sin(self.phase)
+        alpha = int(self.base_alpha * pulse * (1.25 if dawn_mode else 1.0))
+        alpha = max(0, min(90, alpha))
+
+        s = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
+        pygame.draw.rect(s, (*col, alpha), (0, 2, self.width, self.height - 4))
+        pygame.draw.rect(s, (*col, max(0, alpha // 2)), (18, 0, max(10, self.width - 36), self.height))
+        surface.blit(s, (int(self.x), int(self.y)))
 
 
 class TeaSteam:
@@ -110,16 +143,13 @@ class TeaPavilion:
             pygame.draw.rect(glow, (*LANTERN_GLOW, int(alpha * flicker)), (20, 18, glow_w - 40, glow_h - 32))
             surface.blit(glow, (x - glow_w // 2, y - 116))
 
-        # Deck en bois sur pilotis
         pygame.draw.rect(surface, OUTLINE, (x - 70, y - 18, 140, 18))
         pygame.draw.rect(surface, PAVILION_WOOD, (x - 66, y - 15, 132, 12))
 
-        # Piliers
         for px in (x - 58, x - 20, x + 22, x + 54):
             pygame.draw.rect(surface, OUTLINE, (px, y - 78, 8, 62))
             pygame.draw.rect(surface, PAVILION_WOOD, (px + 2, y - 76, 4, 58))
 
-        # Panneaux shoji éclairés
         pane_col = (255, 228, 154) if (self.lit and self.boost > 0) else (SHOJI_WARM if self.lit else SHOJI_DIM)
         for px in (x - 50, x + 30):
             pygame.draw.rect(surface, OUTLINE, (px, y - 72, 24, 48))
@@ -127,13 +157,11 @@ class TeaPavilion:
             pygame.draw.line(surface, PAVILION_WOOD, (px + 12, y - 69), (px + 12, y - 27), 2)
             pygame.draw.line(surface, PAVILION_WOOD, (px + 3, y - 48), (px + 21, y - 48), 2)
 
-        # Entrée ouverte avec petite table à thé
         pygame.draw.rect(surface, OUTLINE, (x - 16, y - 66, 34, 48))
         pygame.draw.rect(surface, (42, 28, 34) if not self.lit else (112, 74, 54), (x - 13, y - 63, 28, 44))
         pygame.draw.rect(surface, OUTLINE, (x - 10, y - 30, 22, 12))
         pygame.draw.rect(surface, PAVILION_WOOD, (x - 8, y - 28, 18, 8))
 
-        # Toit incliné en tuiles voxel
         roof_pts = [
             (x - 86, y - 76),
             (x - 42, y - 112),
@@ -144,7 +172,6 @@ class TeaPavilion:
         pygame.draw.polygon(surface, OUTLINE, roof_pts, 3)
         pygame.draw.rect(surface, GOLD, (x - 46, y - 116, 92, 6))
 
-        # Lanterne suspendue oscillante
         swing = int(math.sin(self.phase) * 4)
         lx, ly = x + swing, y - 72
         pygame.draw.line(surface, OUTLINE, (x, y - 82), (lx, ly), 2)
@@ -333,6 +360,32 @@ class StoneLantern:
         )
 
 
+def draw_stepping_stones(surface):
+    # Chemin de pas de pierre du pavillon de thé jusqu'au pied gauche du pont
+    left_path = [
+        (162, 434, 24, 14),
+        (194, 414, 26, 14),
+        (228, 392, 24, 14),
+        (264, 372, 28, 15),
+        (304, 358, 26, 14),
+        (344, 352, 28, 14),
+        (376, 350, 22, 13),
+    ]
+    # Quelques pierres prolongeant la sortie droite du pont
+    right_path = [
+        (586, 350, 24, 13),
+        (624, 354, 28, 14),
+        (666, 360, 26, 14),
+        (706, 366, 24, 13),
+    ]
+    for sx, sy, sw, sh in left_path + right_path:
+        rect = pygame.Rect(sx - sw // 2, sy - sh // 2, sw, sh)
+        pygame.draw.rect(surface, OUTLINE, rect.inflate(4, 4))
+        pygame.draw.rect(surface, STONE_DARK, rect.move(0, 2))
+        pygame.draw.rect(surface, STONE_GRAY, rect)
+        pygame.draw.rect(surface, STONE_LIGHT, (rect.left + 3, rect.top + 2, rect.width - 8, 4))
+
+
 def draw_sakura_tree(surface, x, base_y):
     pygame.draw.rect(surface, OUTLINE, (x - 18, base_y - 170, 36, 170))
     pygame.draw.rect(surface, TRUNK_BROWN, (x - 14, base_y - 166, 28, 164))
@@ -372,7 +425,7 @@ def draw_bridge(surface, pond_rect):
         pygame.draw.rect(surface, GOLD, (px + 1, py - 3, 6, 5))
 
 
-def draw_scene(surface, pavilion, lanterns, koi_list, ripples, petals, steam_list, fireflies, fireflies_on, dawn_mode, ticks):
+def draw_scene(surface, pavilion, lanterns, koi_list, ripples, petals, steam_list, fireflies, fireflies_on, mist_layers, mist_on, dawn_mode, ticks):
     sky_col = DAWN_SKY if dawn_mode else NIGHT_SKY
     surface.fill(sky_col)
 
@@ -399,6 +452,9 @@ def draw_scene(surface, pavilion, lanterns, koi_list, ripples, petals, steam_lis
     for gx in range(0, WIDTH, 48):
         pygame.draw.rect(surface, MOSS_LIGHT, (gx, 325 + (gx % 3) * 8, 36, 12))
 
+    # Chemin de pas de pierre menant au pont
+    draw_stepping_stones(surface)
+
     pond_rect = pygame.Rect(185, 365, 580, 225)
     pygame.draw.rect(surface, OUTLINE, pond_rect.inflate(10, 10))
     pygame.draw.rect(surface, STONE_GRAY, pond_rect.inflate(6, 6))
@@ -421,6 +477,11 @@ def draw_scene(surface, pavilion, lanterns, koi_list, ripples, petals, steam_lis
         koi.draw(surface)
 
     draw_bridge(surface, pond_rect)
+
+    # Brumes basses flottant sur l'eau et la mousse
+    if mist_on:
+        for ml in mist_layers:
+            ml.draw(surface, dawn_mode)
 
     tilt = math.sin(ticks * 0.0025) * 0.35
     bx, by = 148, 470
@@ -455,6 +516,17 @@ def create_initial_fireflies(pond_rect):
     return fireflies
 
 
+def create_mist_layers():
+    return [
+        LowMist(40, 326, 260, 26, 0.22, 28),
+        LowMist(420, 340, 310, 24, -0.18, 26),
+        LowMist(180, 412, 290, 28, 0.28, 24),
+        LowMist(560, 468, 320, 26, -0.24, 22),
+        LowMist(90, 540, 340, 30, 0.20, 26),
+        LowMist(610, 566, 280, 24, -0.16, 22),
+    ]
+
+
 pond_rect = pygame.Rect(185, 365, 580, 225)
 pavilion = TeaPavilion(102, 438)
 lanterns = [
@@ -471,7 +543,9 @@ ripples = []
 petals = [SakuraPetal() for _ in range(36)]
 steam_list = []
 fireflies = create_initial_fireflies(pond_rect)
+mist_layers = create_mist_layers()
 fireflies_on = True
+mist_on = True
 dawn_mode = False
 ripple_timer = 0
 steam_timer = 0
@@ -502,7 +576,9 @@ while running:
                     if math.hypot(ff.x - mx, ff.y - my) < 120:
                         ff.excite(90)
         elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_h:
+            if event.key == pygame.K_m:
+                mist_on = not mist_on
+            elif event.key == pygame.K_h:
                 pavilion.toggle_or_flare()
                 for _ in range(5):
                     steam_list.append(TeaSteam(pavilion.x + random.randint(-10, 10), pavilion.base_y - 34))
@@ -545,7 +621,9 @@ while running:
                 ]
                 koi_list = koi_list[:3]
                 fireflies = create_initial_fireflies(pond_rect)
+                mist_layers = create_mist_layers()
                 fireflies_on = True
+                mist_on = True
                 ripples.clear()
                 steam_list.clear()
                 dawn_mode = False
@@ -567,6 +645,9 @@ while running:
         koi.update()
     for ff in fireflies:
         ff.update()
+    if mist_on:
+        for ml in mist_layers:
+            ml.update()
     for rp in ripples[:]:
         rp.update()
         if rp.alpha <= 0:
@@ -579,18 +660,18 @@ while running:
         pt.update()
 
     ticks = pygame.time.get_ticks()
-    draw_scene(screen, pavilion, lanterns, koi_list, ripples, petals, steam_list, fireflies, fireflies_on, dawn_mode, ticks)
+    draw_scene(screen, pavilion, lanterns, koi_list, ripples, petals, steam_list, fireflies, fireflies_on, mist_layers, mist_on, dawn_mode, ticks)
 
     mode_str = "Aube brumeuse" if dawn_mode else "Nuit étoilée"
-    pav_str = "ON" if pavilion.lit else "OFF"
+    mist_str = "ON" if mist_on else "OFF"
     ff_str = f"{len(fireflies)}" if fireflies_on else "OFF"
-    title = font_title.render("VOXEL ZEN GARDEN NOCTURNE — PAVILLON DE THÉ", True, TEXT_COLOR)
+    title = font_title.render("VOXEL ZEN GARDEN NOCTURNE — PAS DE PIERRE & BRUMES", True, TEXT_COLOR)
     screen.blit(title, (WIDTH // 2 - title.get_width() // 2, 14))
 
-    stats = font_small.render(f"Pavillon : {pav_str} | Lucioles : {ff_str} | Ambiance : {mode_str}", True, GOLD)
+    stats = font_small.render(f"Brumes : {mist_str} | Lucioles : {ff_str} | Ambiance : {mode_str}", True, GOLD)
     screen.blit(stats, (40, 44))
 
-    inst = font_small.render("H : Pavillon | F : +Lucioles | L : Flamme | K : Koï | P : Pétales | N : Aube/Nuit | R : Reset", True, GRAY)
+    inst = font_small.render("M : Brumes | H : Pavillon | F : +Lucioles | K : Koï | P : Pétales | N : Aube/Nuit | R : Reset", True, GRAY)
     screen.blit(inst, (WIDTH - inst.get_width() - 40, 44))
 
     pygame.display.flip()
