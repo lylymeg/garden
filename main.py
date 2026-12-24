@@ -7,7 +7,7 @@ pygame.init()
 
 WIDTH, HEIGHT = 950, 650
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Voxel Zen Garden Nocturne — Fireworks Edition")
+pygame.display.set_caption("Voxel Zen Garden Nocturne — Fireworks Reflections")
 clock = pygame.time.Clock()
 
 # Palette Voxel Jardin Zen Nocturne
@@ -61,6 +61,30 @@ font_title = pygame.font.SysFont("Arial", 20, bold=True)
 font_small = pygame.font.SysFont("Arial", 14)
 
 
+class WaterGlow:
+    def __init__(self, x, y, color):
+        self.x = float(x)
+        self.y = float(y)
+        self.color = color
+        self.life = 46
+        self.max_life = 46
+        self.radius = 68
+
+    def update(self):
+        self.life -= 1
+
+    def draw(self, surface, pond_rect):
+        if self.life <= 0:
+            return
+        t = self.life / self.max_life
+        alpha = int(58 * t)
+        rx = max(pond_rect.left + 30, min(pond_rect.right - 30, int(self.x)))
+        ry = max(pond_rect.top + 30, min(pond_rect.bottom - 30, int(self.y)))
+        s = pygame.Surface((self.radius * 2, self.radius), pygame.SRCALPHA)
+        pygame.draw.ellipse(s, (*self.color, alpha), (0, 0, self.radius * 2, self.radius))
+        surface.blit(s, (rx - self.radius, ry - self.radius // 2))
+
+
 class FireworkParticle:
     def __init__(self, x, y, vx, vy, color, size=5):
         self.x = float(x)
@@ -91,6 +115,31 @@ class FireworkParticle:
         surface.blit(s, (int(self.x) - (sz + 6) // 2, int(self.y) - (sz + 6) // 2))
 
 
+def draw_firework_reflections(surface, pond_rect, fw_particles, water_glows, ticks):
+    # Halos diffus des explosions à la surface de l'eau
+    for wg in water_glows:
+        wg.draw(surface, pond_rect)
+
+    # Reflet miroir légèrement ondulé de chaque particule
+    for fp in fw_particles:
+        if fp.life <= 0:
+            continue
+        # Projection verticale du ciel (0..260) vers le bassin (pond_rect.top..bottom)
+        norm_y = max(0.0, min(1.0, (260.0 - fp.y) / 220.0))
+        wave_x = math.sin(ticks * 0.008 + fp.y * 0.12) * 6.0
+        rx = int(fp.x + wave_x)
+        ry = int(pond_rect.top + 28 + norm_y * (pond_rect.height - 56))
+        if not pond_rect.inflate(-14, -14).collidepoint(rx, ry):
+            continue
+
+        alpha = max(0, min(125, int((fp.life / fp.max_life) * 115)))
+        w = max(4, fp.size + 4)
+        h = 3
+        s = pygame.Surface((w, h), pygame.SRCALPHA)
+        s.fill((*fp.color, alpha))
+        surface.blit(s, (rx - w // 2, ry - h // 2))
+
+
 class FireworkRocket:
     def __init__(self, x, target_y, palette=None):
         self.x = float(x)
@@ -101,7 +150,7 @@ class FireworkRocket:
         self.trail = []
         self.exploded = False
 
-    def update(self, particles):
+    def update(self, particles, water_glows, pond_rect):
         if self.exploded:
             return
         self.trail.append((self.x, self.y))
@@ -110,6 +159,10 @@ class FireworkRocket:
         self.y += self.vy
         if self.y <= self.target_y:
             self.exploded = True
+            norm_y = max(0.0, min(1.0, (260.0 - self.y) / 220.0))
+            ry = pond_rect.top + 28 + norm_y * (pond_rect.height - 56)
+            water_glows.append(WaterGlow(self.x, ry, self.palette[0]))
+
             count = random.randint(24, 34)
             for i in range(count):
                 ang = (math.pi * 2 / count) * i + random.uniform(-0.12, 0.12)
@@ -521,6 +574,7 @@ def draw_scene(
     mist_on,
     rockets,
     fw_particles,
+    water_glows,
     dawn_mode,
     ticks,
 ):
@@ -564,9 +618,13 @@ def draw_scene(
     pygame.draw.rect(surface, WATER_DEEP, pond_rect)
     pygame.draw.rect(surface, WATER_SHALLOW, pond_rect.inflate(-36, -36))
 
+    # Reflet lunaire sur l'eau
     for ry in range(pond_rect.top + 35, pond_rect.bottom - 20, 26):
         offset = int(math.sin(ticks * 0.004 + ry) * 10)
         pygame.draw.rect(surface, (186, 214, 244), (pond_rect.centerx - 24 + offset, ry, 48, 4))
+
+    # Reflet coloré des explosions de feux d'artifice à la surface du bassin
+    draw_firework_reflections(surface, pond_rect, fw_particles, water_glows, ticks)
 
     for rp in ripples:
         rp.draw(surface)
@@ -648,6 +706,7 @@ fireflies = create_initial_fireflies(pond_rect)
 mist_layers = create_mist_layers()
 rockets = []
 fw_particles = []
+water_glows = []
 fireworks_auto = True
 firework_timer = 45
 fireflies_on = True
@@ -736,6 +795,7 @@ while running:
                 mist_layers = create_mist_layers()
                 rockets.clear()
                 fw_particles.clear()
+                water_glows.clear()
                 fireworks_auto = True
                 fireflies_on = True
                 mist_on = True
@@ -750,13 +810,17 @@ while running:
             rockets.append(FireworkRocket(random.randint(180, WIDTH - 140), random.randint(80, 185)))
 
     for rk in rockets[:]:
-        rk.update(fw_particles)
+        rk.update(fw_particles, water_glows, pond_rect)
         if rk.exploded:
             rockets.remove(rk)
     for fp in fw_particles[:]:
         fp.update()
         if fp.life <= 0:
             fw_particles.remove(fp)
+    for wg in water_glows[:]:
+        wg.update()
+        if wg.life <= 0:
+            water_glows.remove(wg)
 
     ripple_timer += 1
     if ripple_timer >= 95:
@@ -804,13 +868,14 @@ while running:
         mist_on,
         rockets,
         fw_particles,
+        water_glows,
         dawn_mode,
         ticks,
     )
 
     mode_str = "Aube brumeuse" if dawn_mode else "Nuit étoilée"
     fw_str = "AUTO" if fireworks_auto else "MANUEL"
-    title = font_title.render("VOXEL ZEN GARDEN NOCTURNE — FEUX D'ARTIFICE", True, TEXT_COLOR)
+    title = font_title.render("VOXEL ZEN GARDEN NOCTURNE — REFLETS DE FEUX D'ARTIFICE", True, TEXT_COLOR)
     screen.blit(title, (WIDTH // 2 - title.get_width() // 2, 14))
 
     stats = font_small.render(f"Feux d'artifice : {fw_str} | Brumes : {'ON' if mist_on else 'OFF'} | Ambiance : {mode_str}", True, GOLD)
