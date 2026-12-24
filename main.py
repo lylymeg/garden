@@ -7,7 +7,7 @@ pygame.init()
 
 WIDTH, HEIGHT = 950, 650
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Voxel Zen Garden Nocturne — Stepping Stones & Mist")
+pygame.display.set_caption("Voxel Zen Garden Nocturne — Fireworks Edition")
 clock = pygame.time.Clock()
 
 # Palette Voxel Jardin Zen Nocturne
@@ -44,6 +44,13 @@ TEXT_COLOR = (246, 246, 255)
 GOLD = (255, 216, 118)
 GRAY = (154, 162, 192)
 
+FIREWORK_PALETTES = [
+    [(255, 168, 206), (255, 224, 238), (255, 216, 118)],  # Sakura & Or
+    [(142, 238, 206), (214, 255, 242), (132, 198, 255)],  # Menthe & Ciel
+    [(198, 164, 255), (236, 218, 255), (255, 168, 206)],  # Lavande & Rose
+    [(255, 218, 108), (255, 246, 192), (255, 136, 98)],   # Or & Corail
+]
+
 KOI_PALETTES = [
     {"body": (255, 116, 76), "spot": (252, 246, 238)},
     {"body": (252, 246, 238), "spot": (232, 74, 72)},
@@ -52,6 +59,83 @@ KOI_PALETTES = [
 
 font_title = pygame.font.SysFont("Arial", 20, bold=True)
 font_small = pygame.font.SysFont("Arial", 14)
+
+
+class FireworkParticle:
+    def __init__(self, x, y, vx, vy, color, size=5):
+        self.x = float(x)
+        self.y = float(y)
+        self.vx = float(vx)
+        self.vy = float(vy)
+        self.color = color
+        self.size = size
+        self.life = random.randint(42, 68)
+        self.max_life = self.life
+
+    def update(self):
+        self.vx *= 0.97
+        self.vy *= 0.97
+        self.vy += 0.055
+        self.x += self.vx
+        self.y += self.vy
+        self.life -= 1
+
+    def draw(self, surface):
+        if self.life <= 0:
+            return
+        alpha = max(0, min(255, int((self.life / self.max_life) * 255)))
+        sz = self.size
+        s = pygame.Surface((sz + 6, sz + 6), pygame.SRCALPHA)
+        pygame.draw.rect(s, (*self.color, alpha // 3), (0, 0, sz + 6, sz + 6))
+        pygame.draw.rect(s, (*self.color, alpha), (3, 3, sz, sz))
+        surface.blit(s, (int(self.x) - (sz + 6) // 2, int(self.y) - (sz + 6) // 2))
+
+
+class FireworkRocket:
+    def __init__(self, x, target_y, palette=None):
+        self.x = float(x)
+        self.y = 305.0
+        self.target_y = float(target_y)
+        self.vy = random.uniform(-6.2, -4.8)
+        self.palette = palette if palette else random.choice(FIREWORK_PALETTES)
+        self.trail = []
+        self.exploded = False
+
+    def update(self, particles):
+        if self.exploded:
+            return
+        self.trail.append((self.x, self.y))
+        if len(self.trail) > 6:
+            self.trail.pop(0)
+        self.y += self.vy
+        if self.y <= self.target_y:
+            self.exploded = True
+            count = random.randint(24, 34)
+            for i in range(count):
+                ang = (math.pi * 2 / count) * i + random.uniform(-0.12, 0.12)
+                speed = random.uniform(1.6, 3.8)
+                col = random.choice(self.palette)
+                particles.append(
+                    FireworkParticle(
+                        self.x,
+                        self.y,
+                        math.cos(ang) * speed,
+                        math.sin(ang) * speed,
+                        col,
+                        size=random.choice([4, 5, 6]),
+                    )
+                )
+
+    def draw(self, surface):
+        if self.exploded:
+            return
+        for idx, (tx, ty) in enumerate(self.trail):
+            alpha = int(180 * (idx + 1) / max(1, len(self.trail)))
+            s = pygame.Surface((6, 6), pygame.SRCALPHA)
+            s.fill((*GOLD, alpha))
+            surface.blit(s, (int(tx) - 3, int(ty) - 3))
+        pygame.draw.rect(surface, OUTLINE, (int(self.x) - 3, int(self.y) - 5, 6, 10))
+        pygame.draw.rect(surface, self.palette[0], (int(self.x) - 2, int(self.y) - 4, 4, 8))
 
 
 class LowMist:
@@ -361,7 +445,6 @@ class StoneLantern:
 
 
 def draw_stepping_stones(surface):
-    # Chemin de pas de pierre du pavillon de thé jusqu'au pied gauche du pont
     left_path = [
         (162, 434, 24, 14),
         (194, 414, 26, 14),
@@ -371,7 +454,6 @@ def draw_stepping_stones(surface):
         (344, 352, 28, 14),
         (376, 350, 22, 13),
     ]
-    # Quelques pierres prolongeant la sortie droite du pont
     right_path = [
         (586, 350, 24, 13),
         (624, 354, 28, 14),
@@ -425,7 +507,23 @@ def draw_bridge(surface, pond_rect):
         pygame.draw.rect(surface, GOLD, (px + 1, py - 3, 6, 5))
 
 
-def draw_scene(surface, pavilion, lanterns, koi_list, ripples, petals, steam_list, fireflies, fireflies_on, mist_layers, mist_on, dawn_mode, ticks):
+def draw_scene(
+    surface,
+    pavilion,
+    lanterns,
+    koi_list,
+    ripples,
+    petals,
+    steam_list,
+    fireflies,
+    fireflies_on,
+    mist_layers,
+    mist_on,
+    rockets,
+    fw_particles,
+    dawn_mode,
+    ticks,
+):
     sky_col = DAWN_SKY if dawn_mode else NIGHT_SKY
     surface.fill(sky_col)
 
@@ -438,6 +536,12 @@ def draw_scene(surface, pavilion, lanterns, koi_list, ripples, petals, steam_lis
 
     pygame.draw.rect(surface, OUTLINE, (740, 56, 68, 68))
     pygame.draw.rect(surface, MOON_CREAM, (744, 60, 60, 60))
+
+    # Feux d'artifice dans le ciel derrière les montagnes
+    for rk in rockets:
+        rk.draw(surface)
+    for fp in fw_particles:
+        fp.draw(surface)
 
     for i in range(14):
         mx = i * 74
@@ -452,7 +556,6 @@ def draw_scene(surface, pavilion, lanterns, koi_list, ripples, petals, steam_lis
     for gx in range(0, WIDTH, 48):
         pygame.draw.rect(surface, MOSS_LIGHT, (gx, 325 + (gx % 3) * 8, 36, 12))
 
-    # Chemin de pas de pierre menant au pont
     draw_stepping_stones(surface)
 
     pond_rect = pygame.Rect(185, 365, 580, 225)
@@ -478,7 +581,6 @@ def draw_scene(surface, pavilion, lanterns, koi_list, ripples, petals, steam_lis
 
     draw_bridge(surface, pond_rect)
 
-    # Brumes basses flottant sur l'eau et la mousse
     if mist_on:
         for ml in mist_layers:
             ml.draw(surface, dawn_mode)
@@ -544,6 +646,10 @@ petals = [SakuraPetal() for _ in range(36)]
 steam_list = []
 fireflies = create_initial_fireflies(pond_rect)
 mist_layers = create_mist_layers()
+rockets = []
+fw_particles = []
+fireworks_auto = True
+firework_timer = 45
 fireflies_on = True
 mist_on = True
 dawn_mode = False
@@ -569,6 +675,8 @@ while running:
                         ff.excite(110)
             elif pond_rect.collidepoint(mx, my):
                 ripples.append(Ripple(mx, my, max_r=56))
+            elif my < 250:
+                rockets.append(FireworkRocket(mx, max(65, min(200, my))))
             else:
                 for _ in range(8):
                     petals.append(SakuraPetal(mx + random.randint(-24, 24), my + random.randint(-24, 24)))
@@ -576,7 +684,11 @@ while running:
                     if math.hypot(ff.x - mx, ff.y - my) < 120:
                         ff.excite(90)
         elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_m:
+            if event.key == pygame.K_a:
+                rockets.append(FireworkRocket(random.randint(180, WIDTH - 140), random.randint(80, 185)))
+            elif event.key == pygame.K_e:
+                fireworks_auto = not fireworks_auto
+            elif event.key == pygame.K_m:
                 mist_on = not mist_on
             elif event.key == pygame.K_h:
                 pavilion.toggle_or_flare()
@@ -622,11 +734,29 @@ while running:
                 koi_list = koi_list[:3]
                 fireflies = create_initial_fireflies(pond_rect)
                 mist_layers = create_mist_layers()
+                rockets.clear()
+                fw_particles.clear()
+                fireworks_auto = True
                 fireflies_on = True
                 mist_on = True
                 ripples.clear()
                 steam_list.clear()
                 dawn_mode = False
+
+    if fireworks_auto:
+        firework_timer -= 1
+        if firework_timer <= 0:
+            firework_timer = random.randint(95, 165)
+            rockets.append(FireworkRocket(random.randint(180, WIDTH - 140), random.randint(80, 185)))
+
+    for rk in rockets[:]:
+        rk.update(fw_particles)
+        if rk.exploded:
+            rockets.remove(rk)
+    for fp in fw_particles[:]:
+        fp.update()
+        if fp.life <= 0:
+            fw_particles.remove(fp)
 
     ripple_timer += 1
     if ripple_timer >= 95:
@@ -660,18 +790,33 @@ while running:
         pt.update()
 
     ticks = pygame.time.get_ticks()
-    draw_scene(screen, pavilion, lanterns, koi_list, ripples, petals, steam_list, fireflies, fireflies_on, mist_layers, mist_on, dawn_mode, ticks)
+    draw_scene(
+        screen,
+        pavilion,
+        lanterns,
+        koi_list,
+        ripples,
+        petals,
+        steam_list,
+        fireflies,
+        fireflies_on,
+        mist_layers,
+        mist_on,
+        rockets,
+        fw_particles,
+        dawn_mode,
+        ticks,
+    )
 
     mode_str = "Aube brumeuse" if dawn_mode else "Nuit étoilée"
-    mist_str = "ON" if mist_on else "OFF"
-    ff_str = f"{len(fireflies)}" if fireflies_on else "OFF"
-    title = font_title.render("VOXEL ZEN GARDEN NOCTURNE — PAS DE PIERRE & BRUMES", True, TEXT_COLOR)
+    fw_str = "AUTO" if fireworks_auto else "MANUEL"
+    title = font_title.render("VOXEL ZEN GARDEN NOCTURNE — FEUX D'ARTIFICE", True, TEXT_COLOR)
     screen.blit(title, (WIDTH // 2 - title.get_width() // 2, 14))
 
-    stats = font_small.render(f"Brumes : {mist_str} | Lucioles : {ff_str} | Ambiance : {mode_str}", True, GOLD)
+    stats = font_small.render(f"Feux d'artifice : {fw_str} | Brumes : {'ON' if mist_on else 'OFF'} | Ambiance : {mode_str}", True, GOLD)
     screen.blit(stats, (40, 44))
 
-    inst = font_small.render("M : Brumes | H : Pavillon | F : +Lucioles | K : Koï | P : Pétales | N : Aube/Nuit | R : Reset", True, GRAY)
+    inst = font_small.render("A : Lancer | E : Auto | CLIC ciel : Viser | M : Brumes | H : Pavillon | N : Aube/Nuit | R : Reset", True, GRAY)
     screen.blit(inst, (WIDTH - inst.get_width() - 40, 44))
 
     pygame.display.flip()
